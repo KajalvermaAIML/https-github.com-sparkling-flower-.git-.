@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lily Point-Lines 3D (Three.js) — Dynamic Sparkling Bouquet</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg-deep: #050309;
+      --panel-bg: rgba(16, 12, 24, 0.76);
+      --panel-border: rgba(255, 195, 220, 0.22);
+      --text-main: #fdf2f7;
+      --text-muted: rgba(253, 242, 247, 0.7);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 45%, #1c0c1f 0%, #0a0612 52%, var(--bg-deep) 100%);
+      color: var(--text-main);
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #webgl-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+
+    #webgl-container:active {
+      cursor: grabbing;
+    }
+
+    .hud-top {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      text-align: center;
+      pointer-events: none;
+      z-index: 10;
+      width: max-content;
+      max-width: calc(100vw - 32px);
+    }
+
+    .hud-title {
+      font-family: Georgia, "Times New Roman", serif;
+      font-style: italic;
+      font-size: clamp(1rem, 2.2vw, 1.45rem);
+      letter-spacing: 0.03em;
+      color: rgba(255, 242, 248, 0.94);
+      text-shadow: 0 2px 22px rgba(244, 114, 182, 0.48);
+    }
+
+    .hud-sub {
+      margin-top: 4px;
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .controls {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      z-index: 10;
+      max-width: calc(100vw - 24px);
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid rgba(255, 210, 230, 0.2);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-main);
+      font-size: 0.8rem;
+      font-weight: 500;
+      padding: 6px 13px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: transform 0.15s ease, background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      background: rgba(244, 114, 182, 0.22);
+      border-color: rgba(244, 114, 182, 0.55);
+      transform: translateY(-1px);
+    }
+
+    .btn.active {
+      background: linear-gradient(135deg, rgba(236, 72, 153, 0.38), rgba(190, 24, 93, 0.44));
+      border-color: rgba(249, 168, 212, 0.72);
+      box-shadow: 0 0 18px rgba(236, 72, 153, 0.34);
+    }
+
+    .divider {
+      width: 1px;
+      height: 18px;
+      background: rgba(255, 255, 255, 0.14);
+      margin: 0 2px;
+    }
+
+    .palette-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .swatch {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.28);
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .swatch:hover { transform: scale(1.15); }
+    .swatch.active {
+      border-color: #ffffff;
+      box-shadow: 0 0 12px currentColor;
+      transform: scale(1.12);
+    }
+
+    #fallback-msg {
+      display: none;
+      position: fixed;
+      inset: 0;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      color: #f9a8d4;
+      font-size: 0.95rem;
+      z-index: 20;
+    }
+
+    @media (max-width: 640px) {
+      .controls {
+        border-radius: 18px;
+        padding: 8px 10px;
+        bottom: 12px;
+      }
+      .divider { display: none; }
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="hud-top">
+    <div class="hud-title">Who needs flowers when you can code them</div>
+    <div class="hud-sub">Three.js WebGL &bull; Drag to orbit 3D &bull; Scroll to zoom &bull; Click for stardust burst</div>
+  </div>
+
+  <div id="webgl-container" aria-label="Three.js 3D sparkling stargazer lily bouquet"></div>
+  <div id="fallback-msg">Unable to load Three.js from CDN. Please check your internet connection or serve over a local HTTP server.</div>
+
+  <div class="controls" role="toolbar" aria-label="Lily bouquet controls">
+    <button id="rebloomBtn" class="btn" type="button">&#10047; Re-bloom</button>
+    <button id="loopBtn" class="btn active" type="button">&#8734; Loop: On</button>
+    <button id="orbitBtn" class="btn active" type="button">&#10227; 3D: Orbit</button>
+    <button id="sparkleBtn" class="btn active" type="button">&#10022; Sparkle: Ultra</button>
+    <button id="resetViewBtn" class="btn" type="button">&#8634; Reset</button>
+    <div class="divider" aria-hidden="true"></div>
+    <div class="palette-group" role="group" aria-label="Color palette">
+      <button class="swatch active" data-palette="stargazer" title="Stargazer Pink" style="background: radial-gradient(circle at 35% 35%, #fbcfe8, #db2777 60%, #831843); color: #f472b6;"></button>
+      <button class="swatch" data-palette="crimson" title="Velvet Crimson" style="background: radial-gradient(circle at 35% 35%, #fecdd3, #e11d48 60%, #881337); color: #fb7185;"></button>
+      <button class="swatch" data-palette="moonlight" title="Moonlight Violet" style="background: radial-gradient(circle at 35% 35%, #e9d5ff, #9333ea 60%, #4c1d95); color: #c084fc;"></button>
+      <button class="swatch" data-palette="champagne" title="Champagne Gold" style="background: radial-gradient(circle at 35% 35%, #fef3c7, #f59e0b 60%, #92400e); color: #fcd34d;"></button>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+    import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+    const container = document.getElementById('webgl-container');
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    const PALETTES = {
+      stargazer: {
+        throat: new THREE.Color('#d7e8a6'),
+        inner: new THREE.Color('#c22258'),
+        mid: new THREE.Color('#e85688'),
+        edge: new THREE.Color('#ffd8e8'),
+        spot: new THREE.Color('#5a0826'),
+        anther: new THREE.Color('#ffd24c'),
+        antherGlow: new THREE.Color('#fff0a6'),
+        stem: new THREE.Color('#6a9256'),
+        bud: new THREE.Color('#a4c676'),
+        droop: new THREE.Color('#f4dfd0'),
+        sparkle: [new THREE.Color('#ffecb3'), new THREE.Color('#ffb8dc'), new THREE.Color('#ffffff')],
+        aura: 0xdb2777
+      },
+      crimson: {
+        throat: new THREE.Color('#e8de98'),
+        inner: new THREE.Color('#9e102c'),
+        mid: new THREE.Color('#d82a4e'),
+        edge: new THREE.Color('#ffc2ce'),
+        spot: new THREE.Color('#420414'),
+        anther: new THREE.Color('#ffd65c'),
+        antherGlow: new THREE.Color('#fff0b3'),
+        stem: new THREE.Color('#58844a'),
+        bud: new THREE.Color('#96b86c'),
+        droop: new THREE.Color('#ebd0c8'),
+        sparkle: [new THREE.Color('#ffde91'), new THREE.Color('#ff94b2'), new THREE.Color('#fff7f2')],
+        aura: 0xe11d48
+      },
+      moonlight: {
+        throat: new THREE.Color('#c6ead6'),
+        inner: new THREE.Color('#7030b2'),
+        mid: new THREE.Color('#b46cf0'),
+        edge: new THREE.Color('#f0dcff'),
+        spot: new THREE.Color('#341060'),
+        anther: new THREE.Color('#fad876'),
+        antherGlow: new THREE.Color('#d8eeff'),
+        stem: new THREE.Color('#548872'),
+        bud: new THREE.Color('#94c2a8'),
+        droop: new THREE.Color('#ded4f4'),
+        sparkle: [new THREE.Color('#e0ccff'), new THREE.Color('#a8ecff'), new THREE.Color('#ffffff')],
+        aura: 0x9333ea
+      },
+      champagne: {
+        throat: new THREE.Color('#e0eca4'),
+        inner: new THREE.Color('#cc7630'),
+        mid: new THREE.Color('#f4b472'),
+        edge: new THREE.Color('#fff4dc'),
+        spot: new THREE.Color('#803410'),
+        anther: new THREE.Color('#ffe880'),
+        antherGlow: new THREE.Color('#fff6c4'),
+        stem: new THREE.Color('#6c9052'),
+        bud: new THREE.Color('#b0ca7e'),
+        droop: new THREE.Color('#f8ecd4'),
+        sparkle: [new THREE.Color('#fff0aa'), new THREE.Color('#ffd28c'), new THREE.Color('#ffffff')],
+        aura: 0xf59e0b
+      }
+    };
+
+    let activePaletteKey = 'stargazer';
+    let loopBloom = true;
+    let motionMode = 2;   // 2: Orbit, 1: Sway, 0: Still
+    let sparkleLevel = 3; // 3: Ultra, 2: High, 1: Soft
+    const BLOOM_CYCLE = 7.6;
+
+    // Scene, Camera, Renderer
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x06040b, 0.045);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 0.25, 5.75);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.055;
+    controls.minDistance = 2.8;
+    controls.maxDistance = 11.5;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.85;
+    controls.target.set(0, 0.05, 0);
+
+    // Post-processing UnrealBloomPass for radiant sparkles & glowing anthers
+    const composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      0.92,  // strength
+      0.55,  // radius
+      0.24   // threshold
+    );
+    composer.addPass(bloomPass);
+    composer.addPass(new OutputPass());
+
+    // Helper math & PRNG
+    function createRng(seed) {
+      let s = seed >>> 0;
+      return () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 4294967296;
+      };
+    }
+    const clamp = (v, min, max) => (v < min ? min : v > max ? max : v);
+    const tmpCol = new THREE.Color();
+
+    function rotateEuler(x, y, z, rx, ry, rz) {
+      const cx = Math.cos(rx), sx = Math.sin(rx);
+      const y1 = y * cx - z * sx, z1 = y * sx + z * cx;
+      const cy = Math.cos(ry), sy = Math.sin(ry);
+      const x2 = x * cy + z1 * sy, z2 = -x * sy + z1 * cy;
+      const cz = Math.cos(rz), sz = Math.sin(rz);
+      return [x2 * cz - y1 * sz, x2 * sz + y1 * cz, z2];
+    }
+
+    // Root bouquet group (scaled up generously!)
+    const bouquetGroup = new THREE.Group();
+    bouquetGroup.scale.setScalar(1.38);
+    scene.add(bouquetGroup);
+
+    // Custom GLSL shaders for blooming 3D point-line strokes
+    const strokeVertexShader = `
+      attribute vec3 aAnchor;
+      attribute vec3 aColor;
+      attribute float aReveal;
+      attribute float aSwayAmp;
+      attribute float aSwayPhase;
+      attribute float aGlint;
+      attribute float aAlpha;
+
+      uniform float uTime;
+      uniform float uBloomElapsed;
+      uniform float uDissolve;
+      uniform float uSwayEnabled;
+      uniform float uSparkleBoost;
+
+      varying vec3 vColor;
+      varying float vAlpha;
+
+      void main() {
+        float prog = clamp((uBloomElapsed * 0.46 - aReveal) / 0.24, 0.0, 1.0);
+        float ease = 1.0 - pow(1.0 - prog, 3.0);
+        float fade = uDissolve > 0.0 ? pow(1.0 - uDissolve, 1.45) : 1.0;
+
+        // Grow stroke outward from its anchor
+        vec3 offset = (position - aAnchor) * (0.25 + 0.75 * ease) * (1.0 - uDissolve * 0.45);
+        vec3 pos = aAnchor + offset;
+
+        // Organic 3D breeze wave
+        if (uSwayEnabled > 0.5) {
+          float w1 = sin(uTime * 1.45 + aSwayPhase + pos.y * 1.6);
+          float w2 = cos(uTime * 1.15 + aSwayPhase + pos.x * 1.9);
+          pos.x += w1 * 0.032 * aSwayAmp;
+          pos.y += cos(uTime * 1.1 + aSwayPhase) * 0.014 * aSwayAmp;
+          pos.z += w2 * 0.036 * aSwayAmp;
+        }
+
+        // Graceful dissolve drift upward into stardust
+        if (uDissolve > 0.0) {
+          float lift = uDissolve * uDissolve;
+          pos.x += sin(aSwayPhase * 3.1 + pos.y * 4.0) * 0.16 * lift;
+          pos.y += (0.22 + aSwayAmp * 0.18) * lift;
+          pos.z += cos(aSwayPhase * 2.3 + pos.x * 4.0) * 0.16 * lift;
+        }
+
+        float shimmer = 1.0;
+        if (aGlint > 0.5) {
+          shimmer = 0.72 + 0.65 * uSparkleBoost * (0.5 + 0.5 * sin(uTime * 5.2 + aAnchor.x * 16.0 + aAnchor.y * 14.0));
+        }
+
+        vColor = aColor * (aGlint > 0.5 ? (1.1 + 0.85 * uSparkleBoost) : 1.0) * shimmer;
+        vAlpha = aAlpha * ease * fade * step(0.005, prog);
+
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+      }
+    `;
+
+    const strokeFragmentShader = `
+      varying vec3 vColor;
+      varying float vAlpha;
+
+      void main() {
+        if (vAlpha < 0.02) discard;
+        gl_FragColor = vec4(vColor, vAlpha);
+      }
+    `;
+
+    // Custom GLSL shader for sparkling 4-point stars + petal dewdrop glitter
+    const sparkleVertexShader = `
+      attribute vec3 aColor;
+      attribute float aSize;
+      attribute float aPhase;
+      attribute float aSpeed;
+      attribute float aIsStar;
+      attribute float aReveal;
+      attribute float aOrbitRadius;
+      attribute float aIsAmbient;
+
+      uniform float uTime;
+      uniform float uBloomElapsed;
+      uniform float uDissolve;
+      uniform float uPixelRatio;
+      uniform float uSparkleBoost;
+
+      varying vec3 vColor;
+      varying float vAlpha;
+      varying float vIsStar;
+      varying float vRot;
+
+      void main() {
+        vec3 pos = position;
+        float alpha = 1.0;
+
+        if (aIsAmbient > 0.5) {
+          // Ambient 3D orbiting & rising stardust
+          float ang = uTime * aSpeed * 0.18 + aPhase;
+          pos.x = cos(ang) * aOrbitRadius;
+          pos.z = sin(ang) * aOrbitRadius;
+          pos.y = mod(position.y + uTime * (0.14 + abs(aSpeed) * 0.12) + 2.2, 4.4) - 2.2;
+          float tw = pow(0.5 + 0.5 * sin(uTime * (2.2 + abs(aSpeed) * 2.5) + aPhase), 2.4);
+          alpha = tw * (0.55 + 0.45 * uSparkleBoost);
+        } else {
+          // Petal & anther diamond-dust glints attached to the flowers
+          float prog = clamp((uBloomElapsed * 0.46 - aReveal) / 0.24, 0.0, 1.0);
+          float fade = uDissolve > 0.0 ? pow(1.0 - uDissolve, 1.4) : 1.0;
+          pos.x += sin(uTime * 1.45 + aPhase + pos.y * 1.6) * 0.032;
+          pos.z += cos(uTime * 1.15 + aPhase + pos.x * 1.9) * 0.036;
+          if (uDissolve > 0.0) {
+            pos.y += 0.28 * uDissolve * uDissolve;
+          }
+          float tw = pow(0.5 + 0.5 * sin(uTime * (3.6 + abs(aSpeed) * 3.0) + aPhase), 3.0);
+          alpha = tw * prog * fade * (0.65 + 0.55 * uSparkleBoost);
+        }
+
+        vColor = aColor * (1.25 + 0.85 * uSparkleBoost);
+        vAlpha = alpha;
+        vIsStar = aIsStar;
+        vRot = uTime * 0.9 + aPhase;
+
+        vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+        gl_PointSize = aSize * uPixelRatio * (0.75 + 0.45 * uSparkleBoost) * (4.2 / max(-mvPosition.z, 0.8));
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `;
+
+    const sparkleFragmentShader = `
+      varying vec3 vColor;
+      varying float vAlpha;
+      varying float vIsStar;
+      varying float vRot;
+
+      void main() {
+        if (vAlpha < 0.03) discard;
+        vec2 uv = gl_PointCoord - 0.5;
+        float dist = length(uv);
+        if (dist > 0.5) discard;
+
+        float intensity = 0.0;
+        if (vIsStar > 0.5) {
+          float c = cos(vRot), s = sin(vRot);
+          vec2 ruv = vec2(uv.x * c - uv.y * s, uv.x * s + uv.y * c);
+          float rays = exp(-abs(ruv.x) * 26.0) * exp(-abs(ruv.y) * 5.0)
+                     + exp(-abs(ruv.y) * 26.0) * exp(-abs(ruv.x) * 5.0);
+          float core = exp(-dist * dist * 42.0);
+          intensity = clamp(rays * 1.15 + core * 1.25, 0.0, 1.5);
+        } else {
+          intensity = exp(-dist * dist * 18.0);
+        }
+
+        float a = vAlpha * intensity;
+        if (a < 0.02) discard;
+        gl_FragColor = vec4(vColor * (1.0 + intensity * 0.45), a);
+      }
+    `;
+
+    let strokeMesh = null;
+    let sparkleMesh = null;
+    let strokeUniforms = null;
+    let sparkleUniforms = null;
+
+    function buildBouquetGeometry() {
+      const rng = createRng(20261203);
+      const pal = PALETTES[activePaletteKey];
+
+      const positions = [];
+      const anchors = [];
+      const colors = [];
+      const reveals = [];
+      const swayAmps = [];
+      const swayPhases = [];
+      const glints = [];
+      const alphas = [];
+
+      // Sparkling points attached to petals/anthers + ambient orbiting stars
+      const spPos = [];
+      const spCol = [];
+      const spSize = [];
+      const spPhase = [];
+      const spSpeed = [];
+      const spStar = [];
+      const spReveal = [];
+      const spOrbitR = [];
+      const spAmbient = [];
+
+      // Convert pixel-ish design space (~[-220..220]) into Three.js world space (~[-1.6..1.6])
+      const S = 1 / 135;
+
+      function pushStroke(x, y, z, vx, vy, vz, len, col, alpha, reveal, swayAmp, swayPhase, isGlint) {
+        // Flip Y from 2D canvas coordinates to Three.js Y-up
+        const ax = x * S, ay = -y * S, az = z * S;
+        const mag = Math.hypot(vx, vy, vz) || 1;
+        const hl = (len * S) * 0.5;
+        const dx = (vx / mag) * hl;
+        const dy = (-vy / mag) * hl;
+        const dz = (vz / mag) * hl;
+
+        positions.push(ax - dx, ay - dy, az - dz, ax + dx, ay + dy, az + dz);
+        anchors.push(ax, ay, az, ax, ay, az);
+        colors.push(col.r, col.g, col.b, col.r, col.g, col.b);
+        reveals.push(reveal, reveal);
+        swayAmps.push(swayAmp, swayAmp);
+        swayPhases.push(swayPhase, swayPhase);
+        glints.push(isGlint ? 1 : 0, isGlint ? 1 : 0);
+        alphas.push(alpha, alpha);
+      }
+
+      function pushSparkle(x, y, z, col, size, isStar, reveal, isAmbient, orbitR = 0) {
+        spPos.push(x, y, z);
+        spCol.push(col.r, col.g, col.b);
+        spSize.push(size);
+        spPhase.push(rng() * Math.PI * 2);
+        spSpeed.push((rng() < 0.5 ? -1 : 1) * (0.4 + rng() * 1.1));
+        spStar.push(isStar ? 1 : 0);
+        spReveal.push(reveal);
+        spOrbitR.push(orbitR);
+        spAmbient.push(isAmbient ? 1 : 0);
+      }
+
+      const root = { x: 0, y: 245, z: 0 };
+
+      function addStem3D(pts, thickness, isLeaf = false, revealDelay = 0, swayPhase = 0) {
+        const steps = isLeaf ? 62 : 95;
+        for (let i = 0; i < steps; i++) {
+          const t = i / (steps - 1), omt = 1 - t;
+          const x = omt * omt * pts[0].x + 2 * omt * t * pts[1].x + t * t * pts[2].x;
+          const y = omt * omt * pts[0].y + 2 * omt * t * pts[1].y + t * t * pts[2].y;
+          const z = omt * omt * pts[0].z + 2 * omt * t * pts[1].z + t * t * pts[2].z;
+          const tx = 2 * omt * (pts[1].x - pts[0].x) + 2 * t * (pts[2].x - pts[1].x);
+          const ty = 2 * omt * (pts[1].y - pts[0].y) + 2 * t * (pts[2].y - pts[1].y);
+          const tz = 2 * omt * (pts[1].z - pts[0].z) + 2 * t * (pts[2].z - pts[1].z);
+          const tMag = Math.hypot(tx, ty, tz) || 1;
+          const ux = tx / tMag, uy = ty / tMag, uz = tz / tMag;
+          const rMag = Math.hypot(-uz, ux) || 1;
+          const bx = -uz / rMag, bz = ux / rMag;
+          const w = isLeaf ? thickness * Math.sin(t * Math.PI) * 1.45 : thickness * (1 - 0.35 * t);
+
+          for (let j = 0; j < 4; j++) {
+            const jitter = (rng() - 0.5) * w;
+            const depthJ = isLeaf ? (rng() - 0.5) * 2.5 : (rng() - 0.5) * w * 0.65;
+            const shade = 0.72 + 0.45 * rng() - 0.14 * Math.abs(jitter / (w + 0.01));
+            tmpCol.copy(pal.stem).multiplyScalar(shade);
+            pushStroke(
+              x + bx * jitter + (rng() - 0.5) * 1.5,
+              y + (rng() - 0.5) * 1.5,
+              z + bz * jitter + depthJ,
+              ux + (rng() - 0.5) * 0.18,
+              uy + (rng() - 0.5) * 0.18,
+              uz + (rng() - 0.5) * 0.18,
+              5.5 + rng() * 10,
+              tmpCol,
+              0.56 + rng() * 0.38,
+              revealDelay + t * 0.3,
+              0.45 * t,
+              swayPhase,
+              false
+            );
+          }
+        }
+      }
+
+      addStem3D([root, { x: -24, y: 90, z: -12 }, { x: -88, y: -118, z: -28 }], 9, false, 0.0, 0.2);
+      addStem3D([root, { x: 14, y: 118, z: 22 }, { x: 52, y: -52, z: 46 }], 8.5, false, 0.04, 1.15);
+      addStem3D([root, { x: -12, y: 158, z: 16 }, { x: -64, y: 76, z: 26 }], 8.5, false, 0.06, 2.0);
+      addStem3D([root, { x: 6, y: 60, z: -18 }, { x: 36, y: -158, z: -40 }], 6, false, 0.08, 0.5);
+      addStem3D([{ x: 18, y: 85, z: 14 }, { x: 64, y: 96, z: -10 }, { x: 88, y: 132, z: -24 }], 4.8, false, 0.15, 2.1);
+
+      addStem3D([{ x: -16, y: 195, z: 6 }, { x: -82, y: 145, z: 38 }, { x: -138, y: 112, z: 64 }], 14, true, 0.12, 0.4);
+      addStem3D([{ x: 8, y: 205, z: -8 }, { x: 75, y: 155, z: -35 }, { x: 124, y: 125, z: -56 }], 13, true, 0.14, 1.4);
+      addStem3D([{ x: -6, y: 120, z: -18 }, { x: -70, y: 30, z: -56 }, { x: -120, y: -22, z: -74 }], 12, true, 0.18, 2.3);
+      addStem3D([{ x: 14, y: 40, z: 22 }, { x: 72, y: -55, z: 54 }, { x: 98, y: -110, z: 68 }], 11, true, 0.2, 0.8);
+
+      // Top green bud
+      (function addTopBud3D() {
+        const cx = 36, cy = -182, cz = -40;
+        const rx = 0.18, ry = 0.2, rz = 0.22;
+        for (let i = 0; i < 360; i++) {
+          const u = rng(), ang = rng() * Math.PI * 2;
+          const rad = Math.sin(Math.pow(u, 0.85) * Math.PI) * 15 * (0.65 + 0.35 * rng());
+          const [wx, wy, wz] = rotateEuler(Math.cos(ang) * rad, (0.5 - u) * 78, Math.sin(ang) * rad, rx, ry, rz);
+          const [vx, vy, vz] = rotateEuler(0, -1, 0, rx, ry, rz);
+          const highlight = clamp(0.5 + 0.5 * Math.sin(ang + 0.8), 0, 1);
+          tmpCol.copy(pal.stem).lerp(pal.bud, highlight * 0.85 + u * 0.2);
+          pushStroke(cx + wx, cy + wy, cz + wz, vx, vy, vz, 5 + rng() * 9, tmpCol, 0.72 + rng() * 0.25, 0.28 + u * 0.22, 0.85, 0.5, rng() < 0.12);
+        }
+      })();
+
+      // Drooping pale flower
+      (function addDroopingFlower3D() {
+        const cx = 88, cy = 148, cz = -24;
+        for (let p = 0; p < 5; p++) {
+          const pAng = (p / 5) * Math.PI * 2;
+          for (let i = 0; i < 95; i++) {
+            const u = rng(), v = (rng() - 0.5) * 2;
+            const widthProfile = Math.sin(u * Math.PI) * 13 * (0.75 + 0.25 * Math.sin(u * 12));
+            const spreadR = 4 + Math.sin(u * 1.9) * 23;
+            const lx = Math.cos(pAng) * spreadR - Math.sin(pAng) * v * widthProfile;
+            const lz = Math.sin(pAng) * spreadR + Math.cos(pAng) * v * widthProfile;
+            const ly = u * 74 + Math.sin(u * 14 + p) * 1.5;
+            tmpCol.copy(pal.droop).lerp(pal.edge, clamp(u * 0.7 + Math.abs(v) * 0.3, 0, 1));
+            if (Math.abs(v) < 0.2) tmpCol.multiplyScalar(0.86);
+            pushStroke(cx + lx, cy + ly, cz + lz, Math.cos(pAng) * 0.35, 0.92, Math.sin(pAng) * 0.35, 4.5 + rng() * 8, tmpCol, 0.58 + rng() * 0.34, 0.42 + u * 0.28, 0.9, 2.1, rng() < 0.08);
+          }
+        }
+      })();
+
+      // Three main 6-petal Stargazer lilies
+      function addLilyBloom3D(cfg) {
+        const { cx, cy, cz, size, rx, ry, rz, baseDelay, swayPhase, tintShift } = cfg;
+        for (let p = 0; p < 6; p++) {
+          const isInner = p % 2 === 1;
+          const baseAzimuth = (p / 6) * Math.PI * 2 + (isInner ? 0.05 : -0.04);
+          const petalLen = size * (isInner ? 0.94 : 1.04);
+          const petalMaxW = size * (isInner ? 0.31 : 0.34);
+          const petalSeed = rng() * 10;
+
+          for (let i = 0; i < 460; i++) {
+            const u = Math.pow(rng(), 0.88), rawV = rng() * 2 - 1;
+            const v = Math.sign(rawV) * Math.pow(Math.abs(rawV), 0.85);
+            const env = Math.sin(Math.pow(u, 0.72) * Math.PI);
+            const ruffle = 1 + 0.14 * Math.sin(u * 19 + petalSeed) * Math.sin(u * Math.PI);
+            const halfW = petalMaxW * env * ruffle * (1 - 0.16 * u);
+
+            const along = u * petalLen, across = v * halfW;
+            const arch = Math.sin(u * Math.PI * 0.85) * (size * 0.24) - Math.pow(u, 2.3) * (size * 0.38);
+            const cup = (1 - v * v) * (size * 0.07) * Math.sin(u * Math.PI);
+            const edgeWave = Math.abs(v) > 0.65 ? Math.sin(u * 24 + petalSeed) * 5.0 : 0;
+
+            const cosA = Math.cos(baseAzimuth), sinA = Math.sin(baseAzimuth);
+            const [wx, wy, wz] = rotateEuler(
+              along * cosA - across * sinA,
+              along * sinA + across * cosA,
+              arch + cup + edgeWave + (isInner ? 5 : -5),
+              rx, ry, rz
+            );
+
+            const dArch = Math.cos(u * Math.PI * 0.85) * 0.65 - Math.pow(u, 1.3) * 0.95;
+            const isHorizLine = rng() < 0.11;
+            const [vx, vy, vz] = rotateEuler(isHorizLine ? 1 : cosA, isHorizLine ? 0 : sinA, isHorizLine ? 0 : dArch, rx, ry, rz);
+
+            const rim = clamp(Math.max(clamp((Math.abs(v) - 0.52) / 0.48, 0, 1) * 0.9, clamp((u - 0.78) / 0.22, 0, 1) * 0.72), 0, 1);
+            if (u < 0.17) {
+              tmpCol.copy(pal.throat).lerp(pal.inner, u / 0.17);
+            } else {
+              tmpCol.copy(pal.inner).lerp(pal.mid, clamp((u - 0.17) / 0.65, 0, 1)).lerp(pal.edge, rim);
+            }
+
+            const isSpeckle = u > 0.16 && u < 0.68 && Math.abs(v) < 0.48 && rng() < 0.13;
+            if (isSpeckle) tmpCol.lerp(pal.spot, 0.75 + rng() * 0.25);
+            tmpCol.multiplyScalar(0.86 + rng() * 0.34 + tintShift);
+
+            const reveal = baseDelay + u * 0.36 + (isInner ? 0.04 : 0);
+            const isEdgeGlint = !isSpeckle && rim > 0.6 && rng() < 0.18;
+
+            pushStroke(
+              cx + wx, cy + wy, cz + wz,
+              vx + (rng() - 0.5) * 0.22, vy + (rng() - 0.5) * 0.22, vz + (rng() - 0.5) * 0.22,
+              isSpeckle ? 2.5 : (isHorizLine ? 10 + rng() * 14 : 4.8 + rng() * 8.8),
+              tmpCol,
+              isSpeckle ? 0.9 : (isHorizLine ? 0.38 : 0.52 + rng() * 0.42),
+              reveal,
+              0.75 + u * 0.55,
+              swayPhase + p * 0.35,
+              isEdgeGlint || isHorizLine
+            );
+
+            // Add shimmering diamond-dust points along ruffled petal rims & centers
+            if (isEdgeGlint || (!isSpeckle && rng() < 0.045)) {
+              const sCol = pal.sparkle[Math.floor(rng() * pal.sparkle.length)];
+              pushSparkle((cx + wx) * S, -(cy + wy) * S, (cz + wz) * S, sCol, 4.5 + rng() * 7.5, rng() < 0.55, reveal, false);
+            }
+          }
+        }
+
+        // 3D Stamens & glowing golden anthers
+        for (let s = 0; s < 6; s++) {
+          const ang = (s / 6) * Math.PI * 2 + 0.32;
+          const sLen = size * (0.48 + (s % 2) * 0.09);
+          for (let k = 0; k < 20; k++) {
+            const t = k / 19, r = t * sLen;
+            const [wx, wy, wz] = rotateEuler(
+              Math.cos(ang) * r, Math.sin(ang) * r,
+              Math.sin(t * Math.PI * 0.72) * (size * 0.34) + t * (size * 0.2),
+              rx, ry, rz
+            );
+            const [vx, vy, vz] = rotateEuler(Math.cos(ang), Math.sin(ang), 0.45, rx, ry, rz);
+            tmpCol.copy(pal.throat).lerp(pal.edge, t * 0.6);
+            pushStroke(cx + wx, cy + wy, cz + wz, vx, vy, vz, 5.2, tmpCol, 0.88, baseDelay + 0.24 + t * 0.22, 1.15, swayPhase, false);
+
+            if (k === 19) {
+              for (let a = 0; a < 18; a++) {
+                const [ax, ay, az] = rotateEuler((rng() - 0.5) * 9.5, (rng() - 0.5) * 5.5, (rng() - 0.5) * 5.5, rx, ry, rz);
+                const [avx, avy, avz] = rotateEuler(-Math.sin(ang), Math.cos(ang), 0.2, rx, ry, rz);
+                const aCol = rng() < 0.5 ? pal.antherGlow : pal.anther;
+                pushStroke(cx + wx + ax, cy + wy + ay, cz + wz + az, avx, avy, avz, 4 + rng() * 3.5, aCol, 0.96, baseDelay + 0.44, 1.25, swayPhase, true);
+              }
+              pushSparkle((cx + wx) * S, -(cy + wy) * S, (cz + wz) * S, pal.antherGlow, 11 + rng() * 8, true, baseDelay + 0.44, false);
+            }
+          }
+        }
+      }
+
+      addLilyBloom3D({ cx: -88, cy: -120, cz: -28, size: 114, rx: 0.42, ry: -0.48, rz: -0.32, baseDelay: 0.18, swayPhase: 0.2, tintShift: 0.04 });
+      addLilyBloom3D({ cx: 54, cy: -52, cz: 46, size: 124, rx: 0.34, ry: 0.38, rz: 0.28, baseDelay: 0.28, swayPhase: 1.15, tintShift: 0.0 });
+      addLilyBloom3D({ cx: -66, cy: 76, cz: 26, size: 118, rx: 0.48, ry: -0.26, rz: -0.48, baseDelay: 0.36, swayPhase: 2.0, tintShift: 0.08 });
+
+      // Rich 3D orbiting stardust & 4-point star sparkles
+      for (let i = 0; i < 680; i++) {
+        const theta = rng() * Math.PI * 2;
+        const radius = 0.25 + rng() * 2.15;
+        const y = -2.2 + rng() * 4.4;
+        const col = pal.sparkle[Math.floor(rng() * pal.sparkle.length)];
+        pushSparkle(Math.cos(theta) * radius, y, Math.sin(theta) * radius, col, 4.5 + rng() * 14.0, rng() < 0.48, 0, true, radius);
+      }
+
+      if (strokeMesh) {
+        bouquetGroup.remove(strokeMesh);
+        strokeMesh.geometry.dispose();
+      }
+      if (sparkleMesh) {
+        bouquetGroup.remove(sparkleMesh);
+        sparkleMesh.geometry.dispose();
+      }
+
+      const strokeGeo = new THREE.BufferGeometry();
+      strokeGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      strokeGeo.setAttribute('aAnchor', new THREE.Float32BufferAttribute(anchors, 3));
+      strokeGeo.setAttribute('aColor', new THREE.Float32BufferAttribute(colors, 3));
+      strokeGeo.setAttribute('aReveal', new THREE.Float32BufferAttribute(reveals, 1));
+      strokeGeo.setAttribute('aSwayAmp', new THREE.Float32BufferAttribute(swayAmps, 1));
+      strokeGeo.setAttribute('aSwayPhase', new THREE.Float32BufferAttribute(swayPhases, 1));
+      strokeGeo.setAttribute('aGlint', new THREE.Float32BufferAttribute(glints, 1));
+      strokeGeo.setAttribute('aAlpha', new THREE.Float32BufferAttribute(alphas, 1));
+
+      strokeUniforms = {
+        uTime: { value: 0 },
+        uBloomElapsed: { value: 0 },
+        uDissolve: { value: 0 },
+        uSwayEnabled: { value: 1 },
+        uSparkleBoost: { value: 1.0 }
+      };
+
+      const strokeMat = new THREE.ShaderMaterial({
+        uniforms: strokeUniforms,
+        vertexShader: strokeVertexShader,
+        fragmentShader: strokeFragmentShader,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      });
+
+      strokeMesh = new THREE.LineSegments(strokeGeo, strokeMat);
+      bouquetGroup.add(strokeMesh);
+
+      const sparkleGeo = new THREE.BufferGeometry();
+      sparkleGeo.setAttribute('position', new THREE.Float32BufferAttribute(spPos, 3));
+      sparkleGeo.setAttribute('aColor', new THREE.Float32BufferAttribute(spCol, 3));
+      sparkleGeo.setAttribute('aSize', new THREE.Float32BufferAttribute(spSize, 1));
+      sparkleGeo.setAttribute('aPhase', new THREE.Float32BufferAttribute(spPhase, 1));
+      sparkleGeo.setAttribute('aSpeed', new THREE.Float32BufferAttribute(spSpeed, 1));
+      sparkleGeo.setAttribute('aIsStar', new THREE.Float32BufferAttribute(spStar, 1));
+      sparkleGeo.setAttribute('aReveal', new THREE.Float32BufferAttribute(spReveal, 1));
+      sparkleGeo.setAttribute('aOrbitRadius', new THREE.Float32BufferAttribute(spOrbitR, 1));
+      sparkleGeo.setAttribute('aIsAmbient', new THREE.Float32BufferAttribute(spAmbient, 1));
+
+      sparkleUniforms = {
+        uTime: { value: 0 },
+        uBloomElapsed: { value: 0 },
+        uDissolve: { value: 0 },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
+        uSparkleBoost: { value: 1.0 }
+      };
+
+      const sparkleMat = new THREE.ShaderMaterial({
+        uniforms: sparkleUniforms,
+        vertexShader: sparkleVertexShader,
+        fragmentShader: sparkleFragmentShader,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      });
+
+      sparkleMesh = new THREE.Points(sparkleGeo, sparkleMat);
+      bouquetGroup.add(sparkleMesh);
+    }
+
+    // Dynamic click & pointer-trail 3D burst sparkles
+    const MAX_BURSTS = 450;
+    const burstPositions = new Float32Array(MAX_BURSTS * 3);
+    const burstColors = new Float32Array(MAX_BURSTS * 3);
+    const burstSizes = new Float32Array(MAX_BURSTS);
+    const burstData = [];
+    for (let i = 0; i < MAX_BURSTS; i++) burstData.push({ life: 0, vx: 0, vy: 0, vz: 0, decay: 0.02, baseSize: 10 });
+
+    const burstGeo = new THREE.BufferGeometry();
+    burstGeo.setAttribute('position', new THREE.BufferAttribute(burstPositions, 3));
+    burstGeo.setAttribute('aColor', new THREE.BufferAttribute(burstColors, 3));
+    burstGeo.setAttribute('aSize', new THREE.BufferAttribute(burstSizes, 1));
+
+    const burstMat = new THREE.ShaderMaterial({
+      uniforms: { uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) }, uTime: { value: 0 } },
+      vertexShader: `
+        attribute vec3 aColor;
+        attribute float aSize;
+        uniform float uPixelRatio;
+        varying vec3 vColor;
+        varying float vAlpha;
+        void main() {
+          vColor = aColor * 1.9;
+          vAlpha = aSize > 0.0 ? 1.0 : 0.0;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = aSize * uPixelRatio * (4.2 / max(-mv.z, 0.8));
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vColor;
+        varying float vAlpha;
+        uniform float uTime;
+        void main() {
+          if (vAlpha <= 0.0) discard;
+          vec2 uv = gl_PointCoord - 0.5;
+          float d = length(uv);
+          if (d > 0.5) discard;
+          float c = cos(uTime * 2.0), s = sin(uTime * 2.0);
+          vec2 ruv = vec2(uv.x * c - uv.y * s, uv.x * s + uv.y * c);
+          float star = exp(-abs(ruv.x) * 24.0) * exp(-abs(ruv.y) * 4.5)
+                     + exp(-abs(ruv.y) * 24.0) * exp(-abs(ruv.x) * 4.5)
+                     + exp(-d * d * 24.0);
+          gl_FragColor = vec4(vColor, clamp(star, 0.0, 1.0));
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const burstPoints = new THREE.Points(burstGeo, burstMat);
+    scene.add(burstPoints);
+
+    let burstCursor = 0;
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+    const planeZ = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+    const hitPoint = new THREE.Vector3();
+
+    function spawnBurstAtNDC(ndcX, ndcY, count = 28) {
+      pointerNDC.set(ndcX, ndcY);
+      raycaster.setFromCamera(pointerNDC, camera);
+      planeZ.normal.copy(camera.position).normalize();
+      raycaster.ray.intersectPlane(planeZ, hitPoint);
+      if (!hitPoint) return;
+
+      const pal = PALETTES[activePaletteKey];
+      for (let i = 0; i < count; i++) {
+        const idx = burstCursor;
+        burstCursor = (burstCursor + 1) % MAX_BURSTS;
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        const spd = 0.015 + Math.random() * 0.048;
+        const col = pal.sparkle[Math.floor(Math.random() * pal.sparkle.length)];
+
+        burstPositions[idx * 3] = hitPoint.x;
+        burstPositions[idx * 3 + 1] = hitPoint.y;
+        burstPositions[idx * 3 + 2] = hitPoint.z;
+        burstColors[idx * 3] = col.r;
+        burstColors[idx * 3 + 1] = col.g;
+        burstColors[idx * 3 + 2] = col.b;
+        burstData[idx].vx = Math.sin(phi) * Math.cos(theta) * spd;
+        burstData[idx].vy = Math.cos(phi) * spd + 0.01;
+        burstData[idx].vz = Math.sin(phi) * Math.sin(theta) * spd;
+        burstData[idx].life = 1.0;
+        burstData[idx].decay = 0.015 + Math.random() * 0.018;
+        burstData[idx].baseSize = 10 + Math.random() * 14;
+        burstSizes[idx] = burstData[idx].baseSize;
+      }
+    }
+
+    // Soft ambient radial glow light behind bouquet
+    const auraLight = new THREE.PointLight(PALETTES[activePaletteKey].aura, 2.5, 12);
+    auraLight.position.set(0, 0.3, -1.5);
+    scene.add(auraLight);
+
+    buildBouquetGeometry();
+
+    // Pointer interactivity
+    let isPointerDown = false;
+    let pointerMoved = false;
+    let lastTrail = 0;
+
+    renderer.domElement.addEventListener('pointerdown', () => {
+      isPointerDown = true;
+      pointerMoved = false;
+    });
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      if (isPointerDown) pointerMoved = true;
+      const now = performance.now();
+      if (!prefersReducedMotion.matches && now - lastTrail > 30) {
+        lastTrail = now;
+        const ndcX = (e.clientX / window.innerWidth) * 2 - 1;
+        const ndcY = -(e.clientY / window.innerHeight) * 2 + 1;
+        spawnBurstAtNDC(ndcX, ndcY, sparkleLevel === 3 ? 3 : 2);
+      }
+    });
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (!pointerMoved) {
+        const ndcX = (e.clientX / window.innerWidth) * 2 - 1;
+        const ndcY = -(e.clientY / window.innerHeight) * 2 + 1;
+        spawnBurstAtNDC(ndcX, ndcY, 34);
+      }
+      isPointerDown = false;
+    });
+
+    // Controls
+    let bloomStartTime = performance.now();
+    document.getElementById('rebloomBtn').addEventListener('click', () => {
+      bloomStartTime = performance.now();
+      spawnBurstAtNDC(0, 0, 42);
+    });
+
+    const loopBtn = document.getElementById('loopBtn');
+    loopBtn.addEventListener('click', () => {
+      loopBloom = !loopBloom;
+      if (loopBloom) bloomStartTime = performance.now();
+      loopBtn.textContent = `\u221E Loop: ${loopBloom ? 'On' : 'Off'}`;
+      loopBtn.classList.toggle('active', loopBloom);
+    });
+
+    const orbitBtn = document.getElementById('orbitBtn');
+    orbitBtn.addEventListener('click', () => {
+      motionMode = (motionMode + 2) % 3;
+      const labels = ['Still', 'Sway', 'Orbit'];
+      orbitBtn.textContent = `\u27F3 3D: ${labels[motionMode]}`;
+      orbitBtn.classList.toggle('active', motionMode > 0);
+      controls.autoRotate = motionMode === 2;
+      if (strokeUniforms) strokeUniforms.uSwayEnabled.value = motionMode > 0 ? 1 : 0;
+    });
+
+    const sparkleBtn = document.getElementById('sparkleBtn');
+    sparkleBtn.addEventListener('click', () => {
+      sparkleLevel = sparkleLevel === 3 ? 2 : sparkleLevel === 2 ? 1 : 3;
+      const labels = { 1: 'Soft', 2: 'High', 3: 'Ultra' };
+      const boosts = { 1: 0.45, 2: 0.85, 3: 1.35 };
+      const bloomStrengths = { 1: 0.45, 2: 0.72, 3: 1.02 };
+      sparkleBtn.textContent = `\u2726 Sparkle: ${labels[sparkleLevel]}`;
+      if (strokeUniforms) strokeUniforms.uSparkleBoost.value = boosts[sparkleLevel];
+      if (sparkleUniforms) sparkleUniforms.uSparkleBoost.value = boosts[sparkleLevel];
+      bloomPass.strength = bloomStrengths[sparkleLevel];
+    });
+
+    document.getElementById('resetViewBtn').addEventListener('click', () => {
+      camera.position.set(0, 0.25, 5.75);
+      controls.target.set(0, 0.05, 0);
+      controls.update();
+    });
+
+    document.querySelectorAll('.swatch').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.swatch').forEach((s) => s.classList.remove('active'));
+        btn.classList.add('active');
+        activePaletteKey = btn.dataset.palette;
+        auraLight.color.setHex(PALETTES[activePaletteKey].aura);
+        buildBouquetGeometry();
+        spawnBurstAtNDC(0, 0.05, 36);
+      });
+    });
+
+    window.addEventListener('resize', () => {
+      const w = window.innerWidth, h = window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      composer.setSize(w, h);
+      const pr = Math.min(window.devicePixelRatio, 2);
+      if (sparkleUniforms) sparkleUniforms.uPixelRatio.value = pr;
+      burstMat.uniforms.uPixelRatio.value = pr;
+    });
+
+    // Animation loop
+    let prevTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - prevTime) / 16.667, 2.5);
+      prevTime = now;
+
+      const reduced = prefersReducedMotion.matches;
+      const tSec = now * 0.001;
+      const rawElapsed = reduced ? 10 : Math.max(0, (now - bloomStartTime) * 0.001);
+      const cycleTime = (!reduced && loopBloom) ? (rawElapsed % BLOOM_CYCLE) : rawElapsed;
+      const dissolve = (!reduced && loopBloom) ? clamp((cycleTime - 5.6) / 1.6, 0, 1) : 0;
+
+      if (strokeUniforms) {
+        strokeUniforms.uTime.value = tSec;
+        strokeUniforms.uBloomElapsed.value = cycleTime;
+        strokeUniforms.uDissolve.value = dissolve;
+      }
+      if (sparkleUniforms) {
+        sparkleUniforms.uTime.value = tSec;
+        sparkleUniforms.uBloomElapsed.value = cycleTime;
+        sparkleUniforms.uDissolve.value = dissolve;
+      }
+
+      if (!reduced && motionMode === 1) {
+        bouquetGroup.rotation.y = Math.sin(tSec * 0.65) * 0.32;
+        bouquetGroup.rotation.x = Math.cos(tSec * 0.5) * 0.1;
+      } else if (motionMode === 2 && !reduced) {
+        bouquetGroup.rotation.x = Math.sin(tSec * 0.45) * 0.12;
+      }
+
+      // Update burst particles
+      for (let i = 0; i < MAX_BURSTS; i++) {
+        const b = burstData[i];
+        if (b.life > 0) {
+          burstPositions[i * 3] += b.vx * dt;
+          burstPositions[i * 3 + 1] += b.vy * dt;
+          burstPositions[i * 3 + 2] += b.vz * dt;
+          b.vx *= 0.985;
+          b.vz *= 0.985;
+          b.vy -= 0.0004 * dt;
+          b.life -= b.decay * dt;
+          burstSizes[i] = Math.max(0, b.baseSize * b.life);
+        } else {
+          burstSizes[i] = 0;
+        }
+      }
+      burstGeo.attributes.position.needsUpdate = true;
+      burstGeo.attributes.aColor.needsUpdate = true;
+      burstGeo.attributes.aSize.needsUpdate = true;
+      burstMat.uniforms.uTime.value = tSec;
+
+      controls.autoRotate = !reduced && motionMode === 2;
+      controls.update();
+      composer.render();
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
